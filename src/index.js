@@ -2,6 +2,7 @@
 // Claude connects to:  https://<your-worker>.workers.dev/mcp/<ACCESS_KEY>
 import { googleTrendsNow } from "./sources/googleTrends.js";
 import { youtubeTrending, youtubeSearch } from "./sources/youtube.js";
+import { socialSearchLinks } from "./sources/tiktok.js";
 import { GCC, normCountries } from "./util.js";
 
 const SERVER = { name: "wahda-trend-scout", title: "WAHDA Trend Scout", version: "0.1.0" };
@@ -25,13 +26,15 @@ const countriesSchema = {
     .join(", ")}, or "GCC" for all. Default: BH and SA.`,
 };
 
+const withSocial = (items) => items.map((t) => ({ ...t, see_it_on_social: socialSearchLinks(t.trend) }));
+
 const TOOLS = [
   {
     name: "scout_trends",
     title: "Scout GCC trends",
     description:
       "Main tool. Pulls what's trending right now in the chosen Gulf countries from Google Trends and YouTube, " +
-      "so you can pick trends for WAHDA content. " + HOW_TO_PRESENT,
+      "so you can pick trends for WAHDA content. Google trends come with see_it_on_social links that open TikTok and Instagram search for that topic. " + HOW_TO_PRESENT,
     inputSchema: {
       type: "object",
       properties: {
@@ -126,7 +129,7 @@ async function callTool(name, args, env) {
       const { results, errors } = await perCountry(normCountries(args.countries), (c) =>
         googleTrendsNow(c, args.limit || 15)
       );
-      return packResult(results, errors, { brandNotes });
+      return packResult(withSocial(results), errors, { brandNotes });
     }
     case "youtube_trending": {
       const { results, errors } = await perCountry(normCountries(args.countries), (c) =>
@@ -157,7 +160,8 @@ async function callTool(name, args, env) {
       const all = [];
       const errs = [];
       const jobs = [];
-      if (sources.includes("google_trends")) jobs.push(perCountry(countries, (c) => googleTrendsNow(c, n)));
+      if (sources.includes("google_trends"))
+        jobs.push(perCountry(countries, async (c) => withSocial(await googleTrendsNow(c, n))));
       if (sources.includes("youtube")) jobs.push(perCountry(countries, (c) => youtubeTrending(env, c, n)));
       for (const { results, errors } of await Promise.all(jobs)) {
         all.push(...results);
